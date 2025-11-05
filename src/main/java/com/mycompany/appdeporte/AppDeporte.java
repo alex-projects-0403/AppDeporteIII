@@ -1,5 +1,5 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
+/*//GEN-FIRST:event_campoModalidadActionPerformed
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license//GEN-LAST:event_campoModalidadActionPerformed
  * Click nbfs://nbhost/SystemFileSystem/Templates/GUIForms/JFrame.java to edit this template
  */
 package com.mycompany.appdeporte;
@@ -12,7 +12,26 @@ import java.io.*;
 
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.*;
+import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.util.IOUtils;
+import org.apache.poi.xddf.usermodel.*;
+import org.apache.poi.xddf.usermodel.chart.*;
+import java.lang.reflect.Field;
+
+import org.jfree.chart.ChartFactory;
+import org.jfree.chart.ChartUtils;
+import org.jfree.chart.JFreeChart;
+import org.jfree.data.category.DefaultCategoryDataset;
+
+import com.itextpdf.kernel.pdf.PdfDocument;
+import com.itextpdf.kernel.pdf.PdfWriter;
+import com.itextpdf.layout.Document;
+import com.itextpdf.layout.element.Table;
+import com.itextpdf.layout.element.Paragraph;
+import com.itextpdf.layout.element.Image;
+import com.itextpdf.io.image.ImageDataFactory;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 /**
  *
  * @author Alejandro
@@ -32,7 +51,7 @@ public class AppDeporte extends javax.swing.JFrame {
         try {
             URL url = new URL("https://www.docline.com/wp-content/uploads/2019/10/Captura-de-pantalla-2019-10-07-a-las-14.06.04-1024x935.png");
             ImageIcon icon = new ImageIcon(url);
-            Image imagen = icon.getImage().getScaledInstance(288, 263, Image.SCALE_SMOOTH);
+            java.awt.Image imagen = icon.getImage().getScaledInstance(288, 263, java.awt.Image.SCALE_SMOOTH);
             textoImagen.setIcon(new ImageIcon(imagen));
             textoImagen.setText("");
         } catch (Exception e) {
@@ -42,7 +61,7 @@ public class AppDeporte extends javax.swing.JFrame {
     
     private final ArrayList<String> entrenamientos = new ArrayList<>();
     
-    private void actualizarMostrar() {
+    private void ActualizarMostrar() {
         if (entrenamientos.isEmpty()) {
             campoMostrar.setText("No hay entrenamientos guardados aún");
         } else {
@@ -103,7 +122,8 @@ public class AppDeporte extends javax.swing.JFrame {
             newRow.createCell(2).setCellValue(ejercicio);
             newRow.createCell(3).setCellValue(duracion);
             
-            agregarImagenExcel(libro, hoja, newRow.getRowNum());
+            AgregarImagenExcel(libro, hoja, newRow.getRowNum());
+            CrearGraficosExcel(libro, hoja);
 
             try (FileOutputStream fos = new FileOutputStream(EXCEL_FILE)) {
                 libro.write(fos);
@@ -147,7 +167,7 @@ public class AppDeporte extends javax.swing.JFrame {
        }
     }
     
-    private void agregarImagenExcel(XSSFWorkbook libro, XSSFSheet hoja, int fila) {
+    private void AgregarImagenExcel(XSSFWorkbook libro, XSSFSheet hoja, int fila) {
         try {
             InputStream imagenLogo = getClass().getResourceAsStream("/imagenes/logo.png");
             
@@ -168,6 +188,125 @@ public class AppDeporte extends javax.swing.JFrame {
             System.err.println("No se pudo insertar la imagen: " + e.getMessage());
         }
     }
+    
+    private void CrearGraficosExcel(XSSFWorkbook libro, XSSFSheet hoja) {
+        int lastRow = hoja.getLastRowNum();
+        if (lastRow < 1) return;
+
+        XSSFDrawing drawing = hoja.createDrawingPatriarch();
+        XSSFClientAnchor anchor = drawing.createAnchor(0, 0, 0, 0, 6, 1, 16, 20);
+
+        XSSFChart chart = drawing.createChart(anchor);
+        chart.setTitleText("Duración de Entrenamientos");
+        chart.setTitleOverlay(false);
+
+        XDDFChartLegend legend = chart.getOrAddLegend();
+        legend.setPosition(LegendPosition.BOTTOM);
+
+        XDDFCategoryAxis bottomAxis = chart.createCategoryAxis(AxisPosition.BOTTOM);
+        bottomAxis.setTitle("Ejercicio");
+
+        XDDFValueAxis leftAxis = chart.createValueAxis(AxisPosition.LEFT);
+        leftAxis.setTitle("Duración (min)");
+        leftAxis.setCrosses(AxisCrosses.AUTO_ZERO);
+
+        XDDFDataSource<String> categorias = XDDFDataSourcesFactory.fromStringCellRange(
+            hoja, new CellRangeAddress(1, lastRow, 2, 2)
+        );
+        XDDFNumericalDataSource<Double> valores = XDDFDataSourcesFactory.fromNumericCellRange(
+                hoja, new CellRangeAddress(1, lastRow, 3, 3)
+        );
+
+        if (categorias == null || valores == null || categorias.getPointCount() == 0) {
+            System.out.println("No hay suficientes datos para crear el gráfico");
+            return;
+        }
+
+        XDDFChartData data = chart.createData(ChartTypes.BAR, bottomAxis, leftAxis);
+        XDDFChartData.Series series = data.addSeries(categorias, valores);
+        series.setTitle("Duración (min)", null);
+
+        chart.plot(data);
+
+        ((XDDFBarChartData) data).setBarDirection(BarDirection.COL);
+
+        System.out.println("Gráfico de barras creado correctamente en Excel");
+    }
+    
+    private void CrearGraficoBarrasJPG() {
+        DefaultCategoryDataset dataset = new DefaultCategoryDataset();
+
+        try (FileInputStream fis = new FileInputStream(EXCEL_FILE);
+             XSSFWorkbook libro = new XSSFWorkbook(fis)) {
+            XSSFSheet hoja = libro.getSheetAt(0);
+
+            for (int i = 1; i <= hoja.getLastRowNum(); i++) {
+                Row row = hoja.getRow(i);
+                if (row != null) {
+                    String ejercicio = row.getCell(2).getStringCellValue();
+                    double duracion = row.getCell(3).getNumericCellValue();
+                    dataset.addValue(duracion, "Duración", ejercicio);
+                }
+            }
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+
+        JFreeChart chart = ChartFactory.createBarChart(
+            "Duración de Entrenamientos", "Ejercicio", "Minutos", dataset
+        );
+
+        try {
+            ChartUtils.saveChartAsJPEG(new File("grafico_barras.jpg"), chart, 800, 600);
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+    }
+    
+    private void GenerarPDFInforme() {
+        String pdfFile = "InformeEntrenamientos.pdf";
+
+        try (FileInputStream fis = new FileInputStream(EXCEL_FILE);
+             XSSFWorkbook libro = new XSSFWorkbook(fis);
+             PdfWriter writer = new PdfWriter(pdfFile);
+             PdfDocument pdf = new PdfDocument(writer);
+             Document document = new Document(pdf)) {
+
+            XSSFSheet hoja = libro.getSheetAt(0);
+
+            document.add(new Paragraph("Informe de Entrenamientos").setBold().setFontSize(20));
+            document.add(new Paragraph(" "));
+
+            Table tabla = new Table(4);
+            tabla.addCell("Fecha");
+            tabla.addCell("Modalidad");
+            tabla.addCell("Ejercicio");
+            tabla.addCell("Duración (min)");
+
+            for (int i = 1; i <= hoja.getLastRowNum(); i++) {
+                Row row = hoja.getRow(i);
+                tabla.addCell(row.getCell(0).getStringCellValue());
+                tabla.addCell(row.getCell(1).getStringCellValue());
+                tabla.addCell(row.getCell(2).getStringCellValue());
+                tabla.addCell(String.valueOf((int) row.getCell(3).getNumericCellValue()));
+            }
+            document.add(tabla);
+            document.add(new Paragraph(" "));
+
+            if (Files.exists(Paths.get("grafico_barras.jpg"))) {
+                Image img = new Image(ImageDataFactory.create("grafico_barras.jpg"));
+                img.setAutoScale(true);
+                document.add(img);
+            }
+
+            document.close();
+            JOptionPane.showMessageDialog(this, "PDF generado correctamente");
+
+        } catch (Exception e) {
+            e.printStackTrace();
+            JOptionPane.showMessageDialog(this, "Error al generar PDF: " + e.getMessage());
+        }
+    }
 
     /**
      * This method is called from within the constructor to initialize the form.
@@ -175,7 +314,7 @@ public class AppDeporte extends javax.swing.JFrame {
      * regenerated by the Form Editor.
      */
     @SuppressWarnings("unchecked")
-    // <editor-fold defaultstate="collapsed" desc="Generated Code">//GEN-BEGIN:initComponents
+    // <editor-fold defaultstate="collapsed" desc="Generated Code">                          
     private void initComponents() {
 
         jPanel1 = new javax.swing.JPanel();
@@ -337,9 +476,9 @@ public class AppDeporte extends javax.swing.JFrame {
         );
 
         pack();
-    }// </editor-fold>//GEN-END:initComponents
+    }// </editor-fold>                        
 
-    private void campoModalidadActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_campoModalidadActionPerformed
+    private void campoModalidadActionPerformed(java.awt.event.ActionEvent evt) {                                               
         campoEjercicio.removeAllItems();
 
         String seleccion = (String) campoModalidad.getSelectedItem();
@@ -365,9 +504,9 @@ public class AppDeporte extends javax.swing.JFrame {
                 campoEjercicio.addItem("Estiramientos");
                 break;
         }
-    }//GEN-LAST:event_campoModalidadActionPerformed
+    }                                              
 
-    private void botonAgregarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_botonAgregarActionPerformed
+    private void botonAgregarActionPerformed(java.awt.event.ActionEvent evt) {                                             
         String fecha = campoFecha.getText();
         String modalidad = (String) campoModalidad.getSelectedItem();
         String ejercicio = (String) campoEjercicio.getSelectedItem();
@@ -384,12 +523,14 @@ public class AppDeporte extends javax.swing.JFrame {
 
         campoFecha.setText("");
         campoDuracion.setValue(1);
-    }//GEN-LAST:event_botonAgregarActionPerformed
+    }                                            
 
-    private void botonMostrarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_botonMostrarActionPerformed
-        actualizarMostrar();
+    private void botonMostrarActionPerformed(java.awt.event.ActionEvent evt) {                                             
+        ActualizarMostrar();
         LeerDatosExcel();
-    }//GEN-LAST:event_botonMostrarActionPerformed
+        CrearGraficoBarrasJPG();
+        GenerarPDFInforme();
+    }                                            
 
     /**
      * @param args the command line arguments
@@ -416,7 +557,7 @@ public class AppDeporte extends javax.swing.JFrame {
         java.awt.EventQueue.invokeLater(() -> new AppDeporte().setVisible(true));
     }
 
-    // Variables declaration - do not modify//GEN-BEGIN:variables
+    // Variables declaration - do not modify                     
     private javax.swing.JButton botonAgregar;
     private javax.swing.JButton botonMostrar;
     private javax.swing.JSpinner campoDuracion;
@@ -434,5 +575,5 @@ public class AppDeporte extends javax.swing.JFrame {
     private javax.swing.JLabel textoInicio;
     private javax.swing.JLabel textoLogo;
     private javax.swing.JLabel textoModalidad;
-    // End of variables declaration//GEN-END:variables
+    // End of variables declaration                   
 }
